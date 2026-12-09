@@ -161,10 +161,14 @@ class ServedOutstation:
 
     def __init__(self, host: str, port: int, *, outstation_address: int = 1, master_address: int = 2,
                  unsolicited: bool = False, unsolicited_classes: Iterable[int] = (1, 2, 3),
+                 analog_output_variation: int = 1, analog_output_in_class_0: bool = True,
                  push: PushCallback | None = None, remote_id=None):
         self.host, self.port = host, port
         self.outstation_address, self.master_address = outstation_address, master_address
         self.unsolicited, self.unsolicited_classes = bool(unsolicited), {int(c) for c in unsolicited_classes}
+        self.analog_output_variation = int(analog_output_variation)   # g40 variation for a variation-0 read and for Class 0
+        # IEEE 1815.2 Table 18 item 3.6.2 says False. Only a False is passed on: the option needs a dnp3py that has it.
+        self.analog_output_in_class_0 = bool(analog_output_in_class_0)
         self.push = push
         self.remote_id = remote_id
         self.points: dict[str, ServedPoint] = {}
@@ -179,6 +183,8 @@ class ServedOutstation:
         classes = self.unsolicited_classes
         self.outstation = Outstation(
             config=OutstationConfig(address=outstation_address, master_address=master_address,
+                                    analog_output_static_variation=self.analog_output_variation,
+                                    **({} if self.analog_output_in_class_0 else {'analog_output_in_class_0': False}),
                                     unsolicited=UnsolicitedConfig(enabled=self.unsolicited, class_1_enabled=1 in classes,
                                                                   class_2_enabled=2 in classes, class_3_enabled=3 in classes)),
             database=self.database, handler=ServedCommandHandler(self))
