@@ -100,7 +100,11 @@ class Dnp3Proxy(AsyncioProtocolProxy):
 
         Payload: ``role`` (``master`` by default, or ``outstation``), ``host``, ``port``, ``master_address``,
         ``outstation_address``, the connection fields (``response_timeout``, ``link_reset``,
-        ``integrity_poll_interval``, ``unsolicited``, ``unsolicited_classes``; a served outstation uses the last two)
+        ``integrity_poll_interval``, ``unsolicited``, ``unsolicited_classes``; a served outstation uses the last two, and
+        also ``analog_output_variation``, the g40 variation it answers a variation-0 read or a Class 0 poll with: 1
+        (32-bit, the default and what IEEE 1815.2 Table 18 selects) or 2 (16-bit), and
+        ``analog_output_in_class_0``, whether Class 0 and integrity responses include analog output status (the
+        default; Table 18 item 3.6.2 says they do not))
         and ``points``, a list of ``{topic, group, variation, index, scaling, control_code, count, on_time, off_time}``
         plus, for a served outstation, ``event_class``, ``remote_writable`` and ``initial_value``; a served outstation
         may also get ``values`` (``{topic: value}``, the caller's current values), which seed new points ahead of
@@ -153,7 +157,9 @@ class Dnp3Proxy(AsyncioProtocolProxy):
                                           outstation_address=int(message.get('outstation_address', 1)),
                                           master_address=int(message.get('master_address', 2)),
                                           unsolicited=bool(message.get('unsolicited', False)),
-                                          unsolicited_classes=message.get('unsolicited_classes') or (1, 2, 3))
+                                          unsolicited_classes=message.get('unsolicited_classes') or (1, 2, 3),
+                                          analog_output_variation=int(message.get('analog_output_variation', 1)),
+                                          analog_output_in_class_0=bool(message.get('analog_output_in_class_0', True)))
                 served.push = partial(self._push, served)
             served.remote_id = remote_id
             count = served.configure_points(message.get('points') or [], message.get('values') or {}, message.get('mux_areas') or None)

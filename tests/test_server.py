@@ -140,6 +140,56 @@ async def test_a_master_reads_what_the_platform_wrote_and_its_controls_are_pushe
     assert errors == {'s/bo1': 'status BLOCKED'}
 
 
+async def test_analog_output_status_is_32_bit_by_default_and_16_bit_on_request():
+    """A Class 0 poll answers g40 in the configured variation: 32-bit unless a 16-bit one is asked for."""
+    big = [{'topic': 's/ao0', 'group': 40, 'variation': 1, 'index': 0, 'initial_value': 100000}]
+    seen = {}
+    for name, kwargs in (('default', {}), ('16-bit', {'analog_output_variation': 2})):
+        s = ServedOutstation('127.0.0.1', 0, outstation_address=1, master_address=2, **kwargs)
+        s.configure_points(big)
+        await s.start()
+        host, port = s.runner.local_address
+        client = OutstationClient(host, port, master_address=2, outstation_address=1, response_timeout=3.0,
+                                  integrity_poll_interval=0)
+        client.configure_points([big[0] | {'scaling': 1}])
+        try:
+            results, errors = await client.read(['s/ao0'], mode='class', classes=[0])
+            assert errors == {}
+            seen[name] = results['s/ao0']['value']
+        finally:
+            await client.close()
+            await s.close()
+    assert seen == {'default': 100000.0, '16-bit': 32767.0}      # the 16-bit status clamps to its limit (OVER_RANGE)
+
+
+async def test_analog_output_status_can_be_kept_out_of_class_0():
+    """With analog_output_in_class_0 off a Class 0 poll leaves analog outputs out; reading them by index still works."""
+    points = [{'topic': 's/ai0', 'group': 30, 'variation': 6, 'index': 0, 'initial_value': 5},
+              {'topic': 's/ao0', 'group': 40, 'variation': 1, 'index': 0, 'initial_value': 7}]
+    s = ServedOutstation('127.0.0.1', 0, outstation_address=1, master_address=2, analog_output_in_class_0=False)
+    s.configure_points(points)
+    await s.start()
+    host, port = s.runner.local_address
+    client = OutstationClient(host, port, master_address=2, outstation_address=1, response_timeout=3.0,
+                              integrity_poll_interval=0)
+    client.configure_points(points)
+    try:
+        results, _ = await client.read(['s/ai0', 's/ao0'], mode='class', classes=[0])
+        assert results['s/ai0']['value'] == 5.0 and 's/ao0' not in results
+        results, errors = await client.read(['s/ao0'], mode='points')
+        assert errors == {} and results['s/ao0']['value'] == 7.0
+    finally:
+        await client.close()
+        await s.close()
+
+
+def test_the_served_outstation_config_carries_the_variation():
+    assert ServedOutstation('127.0.0.1', 0).outstation.config.analog_output_static_variation == 1
+    assert ServedOutstation('127.0.0.1', 0, analog_output_variation=2).outstation.config.analog_output_static_variation == 2
+    assert ServedOutstation('127.0.0.1', 0).outstation.config.analog_output_in_class_0 is True
+    assert ServedOutstation('127.0.0.1', 0, analog_output_in_class_0=False).outstation.config.analog_output_in_class_0 is False
+
+
 async def test_proxy_registers_serves_and_closes_an_outstation():
     proxy = make_proxy()
     pushes = []
