@@ -140,6 +140,49 @@ async def test_a_master_reads_what_the_platform_wrote_and_its_controls_are_pushe
     assert errors == {'s/bo1': 'status BLOCKED'}
 
 
+def test_range_refusal_compares_on_the_wire_at_the_limits():
+    point = ServedPoint.from_dict({'topic': 't', 'group': 40, 'index': 3, 'scaling': 0.1, 'minimum': 0, 'maximum': 214748364.7})
+    assert point.range_refusal(2147483647) is None                      # the 32-bit maximum, 214748364.7 scaled: at the limit
+    assert 'above the maximum' in point.range_refusal(2147483648)       # one wire step past it (a 64-bit float write)
+    assert point.range_refusal(0) is None and 'below the minimum' in point.range_refusal(-1)
+    one_sided = ServedPoint.from_dict({'topic': 't', 'group': 40, 'index': 3, 'minimum': 5})
+    assert one_sided.range_refusal(5) is None and one_sided.range_refusal(10 ** 9) is None and one_sided.range_refusal(4) is not None
+    assert ServedPoint.from_dict({'topic': 't', 'group': 40, 'index': 3}).range_refusal(10 ** 12) is None      # no range: anything
+    with pytest.raises(ValueError, match='above maximum'):
+        ServedPoint.from_dict({'topic': 't', 'group': 40, 'index': 3, 'minimum': 5, 'maximum': 1})
+    with pytest.raises(ValueError, match='only an analog output'):
+        ServedPoint.from_dict({'topic': 't', 'group': 30, 'index': 3, 'maximum': 1})
+
+
+async def test_a_master_write_outside_the_range_is_refused_and_leaves_the_value_alone():
+    points = [{'topic': 's/ao0', 'group': 40, 'variation': 1, 'index': 0, 'scaling': 0.1, 'initial_value': 50.0,
+               'minimum': 0, 'maximum': 100}, {'topic': 's/ao1', 'group': 40, 'variation': 1, 'index': 1, 'initial_value': 7}]
+    pushes = Pushes()
+    s = ServedOutstation('127.0.0.1', 0, outstation_address=1, master_address=2, push=pushes)
+    s.configure_points(points)
+    await s.start()
+    host, port = s.runner.local_address
+    client = OutstationClient(host, port, master_address=2, outstation_address=1, response_timeout=3.0, integrity_poll_interval=0)
+    client.configure_points([{k: v for k, v in p.items() if k in ('topic', 'group', 'variation', 'index', 'scaling')} for p in points])
+    try:
+        for mode in ('direct', 'sbo'):
+            for value in (-0.2, 101, 5000):
+                results, errors = await client.write([{'topic': 's/ao0', 'value': value}], control_mode=mode)
+                assert (results, errors) == ({}, {'s/ao0': 'status OUT_OF_RANGE'}), (mode, value)
+        results, _ = await s.read(['s/ao0'])
+        assert results['s/ao0']['value'] == 50.0 and pushes.values == []          # refused: not stored, not pushed
+        for value in (0, 100, 63.5):
+            results, errors = await client.write([{'topic': 's/ao0', 'value': value}])
+            assert errors == {} and set(results) == {'s/ao0'}, value
+        results, errors = await client.write([{'topic': 's/ao1', 'value': 1e9}])     # no range on this point
+        assert errors == {}
+        results, _ = await s.read(['s/ao0', 's/ao1'])
+        assert results['s/ao0']['value'] == pytest.approx(63.5) and results['s/ao1']['value'] == 1e9
+    finally:
+        await client.close()
+        await s.close()
+
+
 async def test_analog_output_status_is_32_bit_by_default_and_16_bit_on_request():
     """A Class 0 poll answers g40 in the configured variation: 32-bit unless a 16-bit one is asked for."""
     big = [{'topic': 's/ao0', 'group': 40, 'variation': 1, 'index': 0, 'initial_value': 100000}]
