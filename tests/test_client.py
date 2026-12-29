@@ -152,6 +152,17 @@ class TestWrites:
         _, errors = await client.write([{'topic': 'd/bo0', 'value': True}], control_mode='maybe')
         assert 'Unknown control mode' in errors['link']
 
+    async def test_analog_writes_refuse_booleans_non_finite_and_out_of_range_values(self, served):
+        client = make_client(served)
+        for value, reason in ((True, 'a boolean is not a number'), (float('nan'), 'not a finite number'),
+                              ('inf', 'not a finite number')):
+            results, errors = await client.write([{'topic': 'd/ao1', 'value': value}])
+            assert results == {} and reason in errors['d/ao1'], (value, errors)
+        results, errors = await client.write([{'topic': 'd/ao0', 'value': 3e10}])     # raw 3e9 does not fit INT32
+        assert results == {} and 'g41 variation 1' in errors['d/ao0']
+        assert served.handler.operated == [], 'nothing was sent'
+        await client.close()
+
 
 class TestLink:
     async def test_reopens_after_the_link_is_closed(self, served):

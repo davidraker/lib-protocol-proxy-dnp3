@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
@@ -272,7 +273,8 @@ class OutstationClient:
                 if spec.kind is PointKind.BINARY_OUTPUT:
                     builder.add_crob(spec.index, _control_code(spec, _as_bool(value)), spec.count, spec.on_time, spec.off_time)
                 else:
-                    builder.add_analog(spec.index, spec.raw(float(value)), variation=COMMAND_VARIATIONS.get(spec.variation, 1))
+                    variation = COMMAND_VARIATIONS.get(spec.variation, 1)
+                    builder.add_analog(spec.index, _analog_command(spec.raw(_as_number(value)), variation), variation=variation)
             except (TypeError, ValueError) as e:
                 errors[topic] = f'bad value {value!r}: {e}'
                 continue
@@ -342,6 +344,27 @@ def _spans(indexes: list[int]) -> list[tuple[int, int]]:
         else:
             spans.append((index, index))
     return spans
+
+
+INTEGER_COMMAND_RANGES = {1: (-2**31, 2**31 - 1), 2: (-2**15, 2**15 - 1)}     # g41 variations 1 (32-bit) and 2 (16-bit)
+
+
+def _as_number(value) -> float:
+    """A finite number for an analog output; a boolean, NaN or infinity is refused before anything is sent."""
+    if isinstance(value, bool):
+        raise TypeError('a boolean is not a number')
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('not a finite number')
+    return number
+
+
+def _analog_command(raw: float, variation: int) -> float:
+    """The raw value, checked against the range of an integer command variation."""
+    bounds = INTEGER_COMMAND_RANGES.get(variation)
+    if bounds is not None and not bounds[0] <= round(raw) <= bounds[1]:
+        raise ValueError(f'outside the {bounds[0]} to {bounds[1]} range of g41 variation {variation}')
+    return raw
 
 
 def _as_bool(value) -> bool:
