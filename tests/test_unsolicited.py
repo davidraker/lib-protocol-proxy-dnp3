@@ -14,6 +14,7 @@ from dnp3.application.qualifiers import ObjectHeader
 from dnp3.core.enums import FunctionCode
 from dnp3.datalink.builder import build_unconfirmed_user_data
 from dnp3.datalink.parser import FrameParser
+from dnp3.master.tcp_runner import LinkError
 from dnp3.transport.segment import TransportSegment
 from dnp3.transport_io.simulator import create_channel_pair
 
@@ -101,3 +102,25 @@ async def test_listener_forwards_unsolicited_values_scaled_and_confirms_them():
     await answering
     assert errors == {} and results['d/ai0']['value'] == pytest.approx(5.5) and results['d/ai7']['value'] == 4.0
     await client.close()
+
+
+async def test_a_link_lost_while_listening_is_dropped_under_the_lock():
+    """A read or write waiting on the lock must not reopen the link just before the listener closes it."""
+    client = OutstationClient('sim', 0, unsolicited=True, listen_slice=0.01, reconnect_delay=0.01)
+    held: list[bool] = []
+
+    async def nothing(*args, **kwargs):
+        pass
+
+    async def lose_link(*args, **kwargs):
+        raise LinkError('peer went away')
+
+    async def drop_link():
+        held.append(client._lock.locked())
+        client._closing = True
+
+    client._ensure_open, client._forward_unsolicited, client._drop_link = nothing, nothing, drop_link
+    client.runner.listen_unsolicited = lose_link
+    client.start()
+    await asyncio.wait_for(client._listener, timeout=2.0)
+    assert held == [True]

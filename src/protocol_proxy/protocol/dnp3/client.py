@@ -325,7 +325,8 @@ class OutstationClient:
                 raise
             except (LinkError, MasterRunnerError, OSError) as e:
                 _log.warning(f'{self.host}:{self.port}: link lost while listening ({e}); retrying in {self.reconnect_delay}s')
-                await self._drop_link()
+                async with self._lock:      # a read or write waiting on the lock must not reopen the link first
+                    await self._drop_link()
                 await asyncio.sleep(self.reconnect_delay)
             except Exception as e:    # pragma: no cover
                 _log.exception(f'{self.host}:{self.port}: unexpected error in the unsolicited listener: {e}')
