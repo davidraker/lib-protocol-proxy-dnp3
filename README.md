@@ -53,12 +53,12 @@ writes, `result` maps topic to `{status: "SUCCESS", value}` and `error` carries 
 ## Outstation role
 
 A registration whose `role` is `outstation` (or `server`) makes the proxy *serve* an outstation instead of reaching one:
-a dnp3py `Outstation` on `host:port` (the listener, `0.0.0.0` by default) with the given `outstation_address`, answering
-the master at `master_address`. Its point table holds the served values, which the master reads with class, integrity
-or range polls. Each point row takes, besides the usual columns, `event_class` (1 to 3, or 0; changes of the point are
-buffered in that class and collected by the master's event polls; analog outputs raise no events in dnp3py),
-`remote_writable` (whether the master may operate the point; outputs by default) and `initial_value` (the value to hold
-until something writes it; a point without one reports quality RESTART until then).
+a dnp3py `Outstation` on `host:port` (the listener; `host` is required, `0.0.0.0` for every interface) with the given
+`outstation_address`, answering the master at `master_address`. Its point table holds the served values, which the
+master reads with class, integrity or range polls. Each point row takes, besides the usual columns, `event_class` (1 to
+3, or 0; changes of the point are buffered in that class and collected by the master's event polls; analog outputs raise
+no events in dnp3py), `remote_writable` (whether the master may operate the point; outputs by default) and
+`initial_value` (the value to hold until something writes it; a point without one reports quality RESTART until then).
 
 In this role the same messages mean: `WRITE_POINTS` stores served values (`control_mode` is ignored; every registered
 point may be written), `READ_POINTS` reports the held values, and `RECEIVE_UNSOLICITED` carries the master's accepted

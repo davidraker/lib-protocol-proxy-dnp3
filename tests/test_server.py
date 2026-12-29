@@ -172,9 +172,12 @@ async def test_proxy_registers_serves_and_closes_an_outstation():
 
     reply = await call(proxy, proxy.register_outstation_endpoint, {'role': 'sideways', 'points': []}, remote=remote)
     assert 'Unknown role' in reply['error']['outstation']
-    reply = await call(proxy, proxy.register_outstation_endpoint, {'role': 'outstation', 'port': 0, 'points': [
+    reply = await call(proxy, proxy.register_outstation_endpoint, {'role': 'outstation', 'host': '127.0.0.1', 'port': 0, 'points': [
         {'topic': 'x', 'group': 3, 'index': 0}]}, remote=uuid4())
     assert 'cannot be served' in reply['error']['outstation'] and len(proxy.servers) == 1
+    reply = await call(proxy, proxy.register_outstation_endpoint, {'role': 'outstation', 'port': 0, 'points': []},
+                       remote=uuid4())
+    assert 'needs the host' in reply['error']['outstation'] and len(proxy.servers) == 1, 'no default bind address'
 
     reply = await call(proxy, proxy.close_outstation_endpoint, {}, remote=remote)
     assert reply['result'] == {'closed': True} and proxy.servers == {} and proxy.remotes == {}
