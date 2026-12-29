@@ -117,7 +117,8 @@ class Multiplexer:
     nothing of dnp3py's database layout."""
 
     def __init__(self, *, write_wire: Callable[[Address, Any, bool], None], read_wire: Callable[[Address], Any],
-                 push: Callable[[dict[str, Any]], None], engineering: Callable[[Address, Any], Any]):
+                 push: Callable[[dict[str, Any]], None], engineering: Callable[[Address, Any], Any],
+                 point_spec: Callable[[dict], PointSpec] = PointSpec.from_dict):
         self.areas: dict[str, MultiplexedArea] = {}
         self.by_selector: dict[Address, MultiplexedArea] = {}
         self.by_buffer: dict[Address, MultiplexedArea] = {}
@@ -127,6 +128,9 @@ class Multiplexer:
         self._read_wire = read_wire         # address -> raw value or None
         self._push = push                   # {topic: engineering value}
         self._engineering = engineering     # (address, raw) -> engineering, by the wire point's spec
+        # Builds a store row's spec. The served outstation passes ServedPoint.from_dict, whose raw_typed parses a
+        # binary output's 'true'/'false' instead of taking every value as a float.
+        self._point_spec = point_spec
 
     # ---- configuration ---------------------------------------------------------------------------------------
     def configure(self, store_specs: Iterable[dict], selectors: Iterable[tuple[str, Address, Address | None, str]],
@@ -142,7 +146,7 @@ class Multiplexer:
         for spec in store_specs:
             label = str(spec['mux_area'])
             area = self.areas.setdefault(label, MultiplexedArea(label))
-            base = PointSpec.from_dict(spec)
+            base = self._point_spec(spec)
             row = StoreRow(topic=base.topic, slot=int(spec['mux_slot']), written=(base.kind, base.index), readback=address_of(spec.get('readback')), spec=base)
             area.add_row(row)
             self.by_buffer[row.written] = area

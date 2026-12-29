@@ -239,3 +239,17 @@ async def test_schedules_run_the_state_machine_to_enabled(scheduled):
     await master.write([{'topic': 'm/submit', 'value': True}])
     assert schedule.state(2) == NOT_IN_USE, 'schedule ID 0 deletes'
     assert schedule.state(1) == ENABLED
+
+
+def test_the_platform_writes_a_binary_store_row_as_text():
+    """A binary output store row takes 'true' and 'false' as the tree sends them, not only numbers."""
+    fresh = ServedOutstation('127.0.0.1', 0)
+    rows = [{'topic': 's/bo_Selector', 'group': 40, 'index': 300, 'mux_area': 'bo', 'mux_slot': 'selector'},
+            {'topic': 's/bo1', 'group': 10, 'index': 40, 'mux_area': 'bo', 'mux_slot': 1},
+            {'topic': 's/bo2', 'group': 10, 'index': 40, 'mux_area': 'bo', 'mux_slot': 2}]
+    fresh.configure_points(rows, {}, None)
+    assert fresh.mux.write_from_platform('s/bo1', 'true') == (True, 'SUCCESS')
+    assert fresh.mux.write_from_platform('s/bo2', 'false') == (True, 'SUCCESS')
+    area = fresh.mux.areas['bo']
+    written = fresh.mux.by_topic['s/bo1'][1].written
+    assert area.stores[1][written] is True and area.stores[2][written] is False

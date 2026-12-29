@@ -171,7 +171,8 @@ class ServedOutstation:
         self._by_key: dict[tuple[PointKind, int], ServedPoint] = {}
         self.seeded = 0
         self._synthetic: dict[Address, PointSpec] = {}     # wire points no row declares: buffers, read-backs, flags
-        self.mux = Multiplexer(write_wire=self._write_wire, read_wire=self._read_wire, push=self._push_sync, engineering=self._engineering_at)
+        self.mux = Multiplexer(write_wire=self._write_wire, read_wire=self._read_wire, push=self._push_sync, engineering=self._engineering_at,
+                               point_spec=ServedPoint.from_dict)
         self.database = Database(config=DatabaseConfig(
             max_binary_inputs=MAX_POINTS_PER_KIND, max_binary_outputs=MAX_POINTS_PER_KIND,
             max_analog_inputs=MAX_POINTS_PER_KIND, max_analog_outputs=MAX_POINTS_PER_KIND,
