@@ -195,3 +195,21 @@ async def test_registering_a_second_outstation_on_a_busy_port_is_an_error():
     finally:
         for served in list(proxy.servers.values()):
             await served.close()
+
+
+async def test_a_push_in_flight_is_held_until_it_finishes():
+    """The event loop keeps only weak references to tasks; the served outstation holds its pushes until they are sent."""
+    release = asyncio.Event()
+    sent = []
+
+    async def slow_push(values):
+        await release.wait()
+        sent.append(values)
+
+    s = ServedOutstation('127.0.0.1', 0, push=slow_push)
+    s._send_push({'d/ao0': 1.0})
+    assert len(s._pushes) == 1
+    release.set()
+    await asyncio.gather(*s._pushes)
+    await asyncio.sleep(0)
+    assert sent == [{'d/ao0': 1.0}] and s._pushes == set()

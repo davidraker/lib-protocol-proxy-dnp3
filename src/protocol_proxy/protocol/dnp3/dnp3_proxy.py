@@ -43,7 +43,7 @@ class Dnp3Proxy(AsyncioProtocolProxy):
         self.clients: dict[str, OutstationClient] = {}       # masters, by outstation address
         self.servers: dict[str, ServedOutstation] = {}       # served outstations, by listener and address
         self.remotes: dict[UUID, Remote] = {}                # either, by the caller's remote id (header version 2)
-        self.loop = asyncio.get_event_loop()
+        self._background: set[asyncio.Task] = set()        # tasks in flight, held so none is collected early
         for name in ('REGISTER_REMOTE', 'REGISTER_OUTSTATION'):
             self.register_callback(self.register_outstation_endpoint, name, provides_response=True, timeout=callback_timeout)
         self.register_callback(self.read_points_endpoint, 'READ_POINTS', provides_response=True, timeout=callback_timeout)
@@ -165,7 +165,9 @@ class Dnp3Proxy(AsyncioProtocolProxy):
             return serialize({}, {'outstation': str(e)})
         self.servers[key] = served
         self.remotes[remote_id] = served
-        self.loop.create_task(served.push_all())        # the platform gets the whole served table
+        task = self.loop.create_task(served.push_all())    # the platform gets the whole served table
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
         return serialize({'server': key, 'points': count, 'role': 'outstation', 'seeded': served.seeded})
 
     @callback
