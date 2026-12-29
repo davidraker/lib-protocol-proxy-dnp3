@@ -8,11 +8,13 @@ outstations over TCP.
 
 ## Automatically installed dependencies
 - python = ">=3.11,<4.0"
-- protocol-proxy = ">=2.0.0rc3"
+- protocol-proxy = ">=2.0.0rc4"
 - dnp3py (pure Python, no C dependencies), 0.7.0 or later. Until a release carries the analog output command variations,
   command status delivery, the runner's operate helpers and the two-octet count fix (craigpnnl/dnp3py PRs #231-#233 and
   #235), install the `volttron-dnp3` branch of `davidraker/dnp3py`, tagged v0.7.0:
-  `pip install git+https://github.com/davidraker/dnp3py.git@volttron-dnp3`.
+  `pip install git+https://github.com/davidraker/dnp3py.git@volttron-dnp3`. The version comes from the tag, so the
+  install needs the repository's tags: a shallow clone without them (some uv setups) builds `0.1.devN`, which does not
+  satisfy `>=0.7.0`.
 
 # Installation
 
